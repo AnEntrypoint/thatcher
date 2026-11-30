@@ -1,28 +1,17 @@
 import { google } from 'googleapis';
 import fs from 'fs';
 import path from 'path';
-import { getJWTClient, getOAuth2Client } from './google-auth.js';
+import { createClientWithRefresh } from './google-auth.js';
 import { buildConfig } from '../config/env.js';
 
-export function getDriveClient(user = null) {
-  let client;
-
-  if (user?.oauth_token) {
-    // User-delegated access
-    client = getOAuth2Client();
-    client.setCredentials({ access_token: user.oauth_token });
-  } else {
-    // Service account (app-wide)
-    client = getJWTClient();
-  }
-
-  if (!client) throw new Error('Google Drive not configured');
-
-  return google.drive({ version: 'v3', auth: client });
+export function getDriveClient() {
+  const refreshToken = buildConfig().auth.google.driveRefreshToken;
+  if (!refreshToken) throw new Error('Google Drive not configured: GOOGLE_DRIVE_REFRESH_TOKEN is not set');
+  return google.drive({ version: 'v3', auth: createClientWithRefresh(refreshToken) });
 }
 
-export async function uploadFile(filePath, name, options = {}, user = null) {
-  const drive = getDriveClient(user);
+export async function uploadFile(filePath, name, options = {}) {
+  const drive = getDriveClient();
   const absPath = path.resolve(filePath);
   fs.statSync(absPath);
 
@@ -41,8 +30,8 @@ export async function uploadFile(filePath, name, options = {}, user = null) {
   return res.data;
 }
 
-export async function downloadFile(fileId, destPath = null, user = null) {
-  const drive = getDriveClient(user);
+export async function downloadFile(fileId, destPath = null) {
+  const drive = getDriveClient();
   const res = await drive.files.get(
     { fileId, alt: 'media' },
     { responseType: destPath ? 'stream' : 'arraybuffer' }
@@ -60,8 +49,8 @@ export async function downloadFile(fileId, destPath = null, user = null) {
   return Buffer.from(res.data);
 }
 
-export async function copyFile(fileId, newName = null, folderId = null, user = null) {
-  const drive = getDriveClient(user);
+export async function copyFile(fileId, newName = null, folderId = null) {
+  const drive = getDriveClient();
   const res = await drive.files.copy({
     requestBody: {
       name: newName,
@@ -72,8 +61,8 @@ export async function copyFile(fileId, newName = null, folderId = null, user = n
   return res.data;
 }
 
-export async function exportToPdf(fileId, user = null) {
-  const drive = getDriveClient(user);
+export async function exportToPdf(fileId) {
+  const drive = getDriveClient();
   const res = await drive.files.export(
     { fileId, mimeType: 'application/pdf' },
     { responseType: 'arraybuffer' }
@@ -81,15 +70,12 @@ export async function exportToPdf(fileId, user = null) {
   return Buffer.from(res.data);
 }
 
-// Escape a value for inclusion in a single-quoted Google Drive query string.
-// Drive Query Language escapes \ and ' with a backslash; without this an
-// attacker-controlled name/id/mimeType could inject query operators.
 function escapeGQLString(str) {
   return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
-export async function listFiles(folderId = null, query = {}, user = null) {
-  const drive = getDriveClient(user);
+export async function listFiles(folderId = null, query = {}) {
+  const drive = getDriveClient();
   const qParts = [];
 
   if (folderId) {
@@ -114,8 +100,8 @@ export async function listFiles(folderId = null, query = {}, user = null) {
   return res.data.files || [];
 }
 
-export async function deleteFile(fileId, user = null) {
-  const drive = getDriveClient(user);
+export async function deleteFile(fileId) {
+  const drive = getDriveClient();
   await drive.files.delete({ fileId });
 }
 
@@ -124,8 +110,8 @@ function getDefaultFolder() {
   return cfg.drive.rootFolderId || 'root';
 }
 
-export async function ensureFolder(name, parentId = null, user = null) {
-  const drive = getDriveClient(user);
+export async function ensureFolder(name, parentId = null) {
+  const drive = getDriveClient();
   const queryParts = [`name = '${escapeGQLString(name)}'`, "mimeType = 'application/vnd.google-apps.folder'"];
   if (parentId) queryParts.push(`'${escapeGQLString(parentId)}' in parents`);
 
@@ -139,7 +125,6 @@ export async function ensureFolder(name, parentId = null, user = null) {
     return res.data.files[0].id;
   }
 
-  // Create folder
   const createRes = await drive.files.create({
     requestBody: {
       name,

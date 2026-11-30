@@ -29,6 +29,7 @@ export function buildConfig(overrides = {}) {
         clientId: getEnv('GOOGLE_CLIENT_ID'),
         clientSecret: getEnv('GOOGLE_CLIENT_SECRET'),
         redirectUri: getEnv('GOOGLE_REDIRECT_URI') || 'http://localhost:3000/api/auth/google/callback',
+        driveRefreshToken: getEnv('GOOGLE_DRIVE_REFRESH_TOKEN'),
         serviceAccountPath: getEnv('GOOGLE_SERVICE_ACCOUNT_PATH', './config/service-account.json'),
         ...overrides.auth?.google,
       },
